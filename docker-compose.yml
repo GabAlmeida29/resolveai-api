@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: resolveai-db
+    environment:
+      POSTGRES_USER: resolveai
+      POSTGRES_PASSWORD: resolveai
+      POSTGRES_DB: resolveai
+    ports:
+      - '5434:5432'
+    volumes:
+      - resolveai-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U resolveai -d resolveai']
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: resolveai-api
+    environment:
+      DATABASE_URL: postgresql://resolveai:resolveai@db:5432/resolveai
+      PORT: 3333
+      NODE_ENV: production
+      AUTO_SEED: 'true'
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      JWT_SECRET: ${JWT_SECRET:-resolveai-docker-secret-troque-me}
+    ports:
+      - '3333:3333'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  resolveai-pgdata:

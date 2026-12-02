@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SOLICITANTE
+  GESTOR
+}
+
+enum OccurrenceStatus {
+  ABERTA
+  EM_ANALISE
+  EM_ATENDIMENTO
+  RESOLVIDA
+  CANCELADA
+}
+
+enum Priority {
+  BAIXA
+  MEDIA
+  ALTA
+  URGENTE
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(160)
+  passwordHash String   @map("password_hash")
+  role         Role     @default(SOLICITANTE)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  requested     Occurrence[]              @relation("Requester")
+  assigned      Occurrence[]              @relation("Assignee")
+  statusChanges OccurrenceStatusHistory[]
+  comments      Comment[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Category {
+  id     String  @id @default(uuid())
+  name   String  @unique @db.VarChar(60)
+  active Boolean @default(true)
+
+  occurrences Occurrence[]
+
+  @@map("categories")
+}
+
+model Occurrence {
+  id           String           @id @default(uuid())
+  title        String           @db.VarChar(120)
+  description  String           @db.Text
+  categoryId   String           @map("category_id")
+  locationText String           @map("location_text") @db.VarChar(200)
+  latitude     Decimal?         @db.Decimal(9, 6)
+  longitude    Decimal?         @db.Decimal(9, 6)
+  priority     Priority         @default(MEDIA)
+  status       OccurrenceStatus @default(ABERTA)
+  requesterId  String           @map("requester_id")
+  assigneeId   String?          @map("assignee_id")
+  solution     String?          @db.Text
+  resolvedAt   DateTime?        @map("resolved_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  category   Category                  @relation(fields: [categoryId], references: [id])
+  requester  User                      @relation("Requester", fields: [requesterId], references: [id])
+  assignee   User?                     @relation("Assignee", fields: [assigneeId], references: [id])
+  history    OccurrenceStatusHistory[]
+  comments   Comment[]
+  attachment Attachment?
+  rating     Rating?
+
+  @@index([status])
+  @@index([categoryId])
+  @@index([priority])
+  @@index([requesterId])
+  @@index([assigneeId])
+  @@index([createdAt(sort: Desc)])
+  @@map("occurrences")
+}
+
+model OccurrenceStatusHistory {
+  id           String            @id @default(uuid())
+  occurrenceId String            @map("occurrence_id")
+  fromStatus   OccurrenceStatus? @map("from_status")
+  toStatus     OccurrenceStatus  @map("to_status")
+  changedById  String            @map("changed_by_id")
+  note         String?           @db.Text
+  changedAt    DateTime          @default(now()) @map("changed_at")
+
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  changedBy  User       @relation(fields: [changedById], references: [id])
+
+  @@index([occurrenceId, changedAt])
+  @@map("occurrence_status_history")
+}
+
+model Comment {
+  id           String   @id @default(uuid())
+  occurrenceId String   @map("occurrence_id")
+  authorId     String   @map("author_id")
+  content      String   @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  author     User       @relation(fields: [authorId], references: [id])
+
+  @@index([occurrenceId, createdAt])
+  @@map("comments")
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  occurrenceId String   @unique @map("occurrence_id")
+  fileName     String   @map("file_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(50)
+  sizeBytes    Int      @map("size_bytes")
+  data         Bytes
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@map("attachments")
+}
+
+model Rating {
+  id           String   @id @default(uuid())
+  occurrenceId String   @unique @map("occurrence_id")
+  score        Int      @db.SmallInt
+  comment      String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@map("ratings")
+}
