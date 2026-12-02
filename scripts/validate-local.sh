@@ -59,8 +59,21 @@ SMOKE=$?
 kill $API_PID 2>/dev/null
 [ $SMOKE -eq 0 ] || { echo "--- api.log"; tail -40 api.log; fail "smoke test"; }
 
-step "Docker build da imagem"
-docker build -q -t resolveai-api:local . || fail "docker build"
+step "API em container (docker compose up api)"
+docker compose up -d --build api || fail "docker compose up api"
+HEALTHY=false
+for i in $(seq 1 40); do
+  curl -sf http://localhost:3333/health && { HEALTHY=true; break; }
+  sleep 3
+done
+if [ "$HEALTHY" != true ]; then
+  docker compose logs api | tail -40
+  docker compose stop api
+  fail "container da API não respondeu"
+fi
+echo
+npm run smoke || { docker compose logs api | tail -40; docker compose stop api; fail "smoke no container"; }
+docker compose stop api
 
 echo
 echo "=== FIM: tudo OK"
